@@ -37,6 +37,8 @@ def main():
     r.add_argument("year", type=int); r.add_argument("event"); r.add_argument("session", nargs="?", default="R")
     r.add_argument("--drivers", default=""); r.add_argument("--labels", default="")
     r.add_argument("--out", default="out"); r.add_argument("--mc", type=int, default=200)
+    r.add_argument("--source", choices=["tracing", "fastf1"], default="tracing",
+                   help="tracing = TracingInsights GitHub mirror (no login); fastf1 needs F1TV sign-in")
     a = ap.parse_args()
     cfg = Config()
 
@@ -54,18 +56,26 @@ def main():
         print(report.write(a.out, "ersinfer demo (synthetic, black dots = truth)", results, labels))
         return
 
-    from .data import load_session, driver_frame, air_density
-    sess = load_session(a.year, a.event, a.session)
-    cfg.car.rho = air_density(sess)
     cfg.detect.mc_samples = a.mc
-    drivers = a.drivers.split(",") if a.drivers else list(sess.drivers)
     results = {}
+    if a.source == "tracing":
+        from . import tracing
+        event = a.event if a.event.endswith("Grand Prix") else f"{a.event} Grand Prix"
+        cfg.car.rho = tracing.air_density(a.year, event, a.session)
+        drivers = a.drivers.split(",") if a.drivers else tracing.list_drivers(a.year, event, a.session)
+        load = lambda d: tracing.driver_frame(a.year, event, d, a.session)
+    else:
+        from .data import load_session, driver_frame, air_density
+        sess = load_session(a.year, a.event, a.session)
+        cfg.car.rho = air_density(sess)
+        drivers = a.drivers.split(",") if a.drivers else list(sess.drivers)
+        load = lambda d: driver_frame(sess, d)
     for drv in drivers:
         try:
-            results[drv] = run_driver(driver_frame(sess, drv), cfg)
-            print(f"{drv}: ok")
+            results[drv] = run_driver(load(drv), cfg)
+            print(f"{drv}: ok", flush=True)
         except Exception as e:  # one bad trace must not kill the race
-            print(f"{drv}: skipped ({e})")
+            print(f"{drv}: skipped ({e})", flush=True)
     labels = pd.read_csv(a.labels) if a.labels else None
     if labels is not None:
         print(validate(results, labels))

@@ -8,7 +8,8 @@ The broadcast stopped showing the SoC graphic mid-season. This puts an estimate 
 ```bash
 pip install -e .
 python -m ersinfer demo                                # synthetic car with known truth
-python -m ersinfer run 2026 Australia R                # all drivers -> out/report.html
+python -m ersinfer run 2026 Australia R                # all drivers -> out/report.html (TracingInsights mirror, no login)
+python -m ersinfer run 2026 Australia R --source fastf1 # FastF1 direct (needs F1TV sign-in since Oct 2026)
 python -m ersinfer run 2026 Australia R --drivers 63,12 --labels labels.csv
 pytest -q
 ```
