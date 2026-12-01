@@ -1,0 +1,5 @@
+__pycache__/
+*.egg-info/
+f1cache/
+out/
+.pytest_cache/

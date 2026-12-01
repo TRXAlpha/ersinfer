@@ -1,0 +1,20 @@
+[
+ {
+  "driver": "steady",
+  "deploy MJ/lap": 5.49,
+  "harvest MJ/lap": 5.48,
+  "clips": 40,
+  "battery-limited clips": 0,
+  "fit kW": 829,
+  "part-throttle harvest kW": 81
+ },
+ {
+  "driver": "draining",
+  "deploy MJ/lap": 3.99,
+  "harvest MJ/lap": 4.0,
+  "clips": 49,
+  "battery-limited clips": 1,
+  "fit kW": 827,
+  "part-throttle harvest kW": 83
+ }
+]

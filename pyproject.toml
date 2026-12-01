@@ -1,0 +1,17 @@
+[project]
+name = "ersinfer"
+version = "0.1.0"
+description = "Estimate 2026 F1 battery state of charge from public timing data"
+requires-python = ">=3.10"
+dependencies = ["fastf1>=3.4", "numpy", "pandas", "scipy", "matplotlib"]
+license = {text = "MIT"}
+
+[project.optional-dependencies]
+test = ["pytest"]
+
+[tool.setuptools]
+packages = ["ersinfer"]
+
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
