@@ -36,7 +36,7 @@ Outputs: `out/report.html`, `laps_<drv>.csv` (deploy/harvest MJ, SoC p10/p50/p90
 - Constants marked `UNVERIFIED` in `config.py` (mass, battery window, regen efficiency) must be checked against FIA 2026 Technical Regulations Section C.
 - Active aero changes drag on the straights. The model assumes one straight-mode drag level per car.
 - The race-start SoC is unknown (assumed 70–100%).
-- Safety car, pit laps and data holes: gaps over 1 s add no energy, but SC laps are not modelled specially.
+- Safety car / VSC / red-flag laps and pit laps are masked (no energy counted); after an SC/VSC period the battery is assumed recharged to 70–100%. Restart laps can still trigger false low-battery anchors.
 - **Bands are too narrow:** on synthetic data only ~25% of true values fall inside p10–p90. The bands cover parameter uncertainty, not model error. Widen them, or calibrate them on real labels, before calling them confidence intervals.
 - Synthetic validation is easier than reality. Treat real numbers as estimates until labels confirm them.
 

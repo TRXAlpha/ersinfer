@@ -106,12 +106,18 @@ def analyse(df: pd.DataFrame, cfg: Config, p_high=None, k=None):
     p = power_trace(v, a, c.mass_kg, k, c.crr, c.g) * scale
 
     dt = np.clip(np.diff(t, prepend=t[0]), 0, 1.0)  # data gaps must not create energy
+    n = len(df)
+    sc = df["Neutral"].to_numpy().astype(bool) if "Neutral" in df else np.zeros(n, bool)
+    pit = df["Pit"].to_numpy().astype(bool) if "Pit" in df else np.zeros(n, bool)
+    masked = sc | pit  # SC/VSC/red and pit laps: physics not representative
     deploy = np.zeros(len(df))
     harvest = np.zeros(len(df))
     clip_flag = np.zeros(len(df), dtype=bool)
     clips = []
 
     for s, e in straights(df, d.full_throttle, d.min_straight_s):
+        if masked[s:e].mean() > 0.5:
+            continue
         ps, ts = p[s:e] / scale, t[s:e]
         idx, drop = _change_point(ps, ts, d.min_clip_s)
         if idx is not None and drop >= d.clip_drop_w:
@@ -135,7 +141,7 @@ def analyse(df: pd.DataFrame, cfg: Config, p_high=None, k=None):
     # so total harvest ~= total deploy. Solve for the missing constant rate.
     part = (df["Throttle"].to_numpy() < d.full_throttle) & ~df["Brake"].to_numpy().astype(bool)
     laps_arr = df["LapNumber"].to_numpy()
-    steady = laps_arr > laps_arr.min()  # lap 1 drains the start charge: exclude it
+    steady = (laps_arr > laps_arr.min()) & ~masked  # lap 1 and masked laps excluded
     t_part = (dt * part * steady).sum()
     gap = (deploy * dt * steady).sum() - (harvest * dt * steady).sum()
     if d.closure and t_part > 0 and df["LapNumber"].nunique() >= 3:
@@ -143,22 +149,38 @@ def analyse(df: pd.DataFrame, cfg: Config, p_high=None, k=None):
     else:
         rate = c.part_throttle_harvest_w
     harvest[part] += rate * c.regen_eff
+    deploy[masked] = 0.0
+    harvest[masked] = 0.0
 
     out = pd.DataFrame({
         "t": t, "lap": df["LapNumber"].to_numpy(), "distance": df["Distance"].to_numpy(),
         "deploy_j": deploy * dt, "harvest_j": harvest * dt, "clip": clip_flag,
+        "neutral": sc, "pit": pit,
     })
     return out, clips, (p_high, k, rate)
 
 
-def soc_track(frame: pd.DataFrame, clips, car: CarParams, start_frac=1.0, floor_frac=0.08):
-    """Bounded integrator with per-lap harvest cap; clip onset anchors SoC near the floor."""
+def soc_track(frame: pd.DataFrame, clips, car: CarParams, start_frac=1.0, floor_frac=0.08,
+              recharge_frac=None):
+    """Bounded integrator with per-lap harvest cap.
+
+    - Battery-limited clip onset anchors SoC toward the floor.
+    - Masked samples (SC/VSC/pit) add no energy; after a safety-car or VSC
+      period the battery is assumed topped up to recharge_frac (cars harvest
+      freely behind the safety car).
+    """
     cap = car.soc_cap_j
     soc = cap * start_frac
+    recharge = cap * (start_frac if recharge_frac is None else recharge_frac)
     clip_ts = {round(ce.t_start, 3) for ce in clips if ce.battery_limited}
     lap_harv = {}
     res = np.empty(len(frame))
+    neutral = frame["neutral"].to_numpy() if "neutral" in frame else np.zeros(len(frame), bool)
+    prev_neutral = False
     for i, (lap, dep, harv, t) in enumerate(zip(frame["lap"], frame["deploy_j"], frame["harvest_j"], frame["t"])):
+        if prev_neutral and not neutral[i]:
+            soc = max(soc, recharge)
+        prev_neutral = bool(neutral[i])
         used = lap_harv.get(lap, 0.0)
         harv = min(harv, max(0.0, car.harvest_cap_j - used))
         lap_harv[lap] = used + harv
@@ -183,7 +205,8 @@ def run_driver(df: pd.DataFrame, cfg: Config, seed=0):
                       part_throttle_harvest_w=cfg.car.part_throttle_harvest_w * rng.uniform(0.5, 1.5))
         c2 = replace(cfg, car=car)
         fr, cl, _ = analyse(df, c2)
-        socs.append(soc_track(fr, cl, car, start_frac=rng.uniform(0.7, 1.0)) / car.soc_cap_j * 100)
+        socs.append(soc_track(fr, cl, car, start_frac=rng.uniform(0.7, 1.0),
+                              recharge_frac=rng.uniform(0.7, 1.0)) / car.soc_cap_j * 100)
     socs = np.array(socs)
     base["soc_p10"], base["soc_p50"], base["soc_p90"] = np.percentile(socs, [10, 50, 90], axis=0)
     laps = base.groupby("lap").agg(
@@ -191,6 +214,7 @@ def run_driver(df: pd.DataFrame, cfg: Config, seed=0):
         harvest_mj=("harvest_j", lambda x: x.sum() / 1e6),
         soc_end_p10=("soc_p10", "last"), soc_end_p50=("soc_p50", "last"), soc_end_p90=("soc_p90", "last"),
         clip_s=("clip", "sum"),
+        neutral=("neutral", "max"), pit=("pit", "max"),
     ).reset_index()
     return {"trace": base, "laps": laps, "clips": clips,
             "fit": {"p_total_kw": fit[0] / 1e3, "k": fit[1], "part_throttle_harvest_kw": fit[2] / 1e3}}

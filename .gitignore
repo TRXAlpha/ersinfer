@@ -3,3 +3,4 @@ __pycache__/
 f1cache/
 out/
 .pytest_cache/
+runs/

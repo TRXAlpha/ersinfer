@@ -14,7 +14,6 @@ import numpy as np
 import pandas as pd
 
 RAW = "https://raw.githubusercontent.com/TracingInsights/{year}/main/{path}"
-API = "https://api.github.com/repos/TracingInsights/{year}/contents/{path}"
 
 SESSIONS = {"R": "Race", "Q": "Qualifying", "S": "Sprint", "FP1": "Practice 1",
             "FP2": "Practice 2", "FP3": "Practice 3"}
@@ -31,20 +30,37 @@ def _q(*parts):
 
 
 def list_drivers(year: int, event: str, session: str = "R"):
-    items = _get(API.format(year=year, path=_q(event, SESSIONS.get(session, session))))
-    return sorted(x["name"] for x in items if x["type"] == "dir")
+    d = _get(RAW.format(year=year, path=_q(event, SESSIONS.get(session, session), "drivers.json")))
+    return sorted(x["driver"] for x in d["drivers"])
 
 
-def list_laps(year, event, session, drv):
-    items = _get(API.format(year=year, path=_q(event, SESSIONS.get(session, session), drv)))
-    laps = [int(x["name"].split("_")[0]) for x in items if x["name"].endswith("_tel.json")]
-    return sorted(laps)
+def _laptimes(year, event, session, drv):
+    return _get(RAW.format(year=year, path=_q(event, SESSIONS.get(session, session), drv, "laptimes.json")))
+
+
+def lap_flags(year, event, drv, session="R"):
+    """Per-lap flags from laptimes.json.
+
+    neutral: safety car / VSC / red flag (track status codes 4,5,6,7) -> the
+             car is not racing, energy use is unrepresentative, and the battery
+             is usually topped up afterwards.
+    pit:     in-lap or out-lap (pit lane speed limit distorts the physics).
+    """
+    lt = _laptimes(year, event, session, drv)
+    flags = {}
+    for i, lap in enumerate(lt["lap"]):
+        st = str(lt["status"][i])
+        neutral = any(c in st for c in "4567")
+        pit = lt["pin"][i] not in (None, "None") or lt["pout"][i] not in (None, "None")
+        flags[int(lap)] = (neutral, pit)
+    return flags
 
 
 def driver_frame(year: int, event: str, drv: str, session: str = "R", workers: int = 16) -> pd.DataFrame:
     """Concatenate per-lap telemetry into one continuous frame for the pipeline."""
     sess = SESSIONS.get(session, session)
-    laps = list_laps(year, event, session, drv)
+    flags = lap_flags(year, event, drv, session)
+    laps = sorted(flags)
 
     def fetch(lap):
         try:
@@ -70,6 +86,8 @@ def driver_frame(year: int, event: str, drv: str, session: str = "R", workers: i
             "Brake": np.asarray(tel["brake"]).astype(bool),
             "Distance": d + d_off,
             "LapNumber": lap,
+            "Neutral": flags.get(lap, (False, False))[0],
+            "Pit": flags.get(lap, (False, False))[1],
         }))
         t_off += t[-1] + 0.05
         d_off += d[-1]

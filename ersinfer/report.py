@@ -21,6 +21,9 @@ def _png(fig) -> str:
 def soc_plot(name, res, truth=None):
     laps = res["laps"]
     fig, ax = plt.subplots(figsize=(8, 2.6))
+    if "neutral" in laps:
+        for lp in laps.loc[laps["neutral"].astype(bool), "lap"]:
+            ax.axvspan(lp - 0.5, lp + 0.5, color="#f2c94c", alpha=0.25, lw=0)
     ax.fill_between(laps["lap"], laps["soc_end_p10"], laps["soc_end_p90"], alpha=0.25, label="p10–p90")
     ax.plot(laps["lap"], laps["soc_end_p50"], lw=1.8, label="estimate (p50)")
     bl = [c for c in res["clips"] if c.battery_limited]
