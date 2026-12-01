@@ -197,15 +197,15 @@ def run_driver(df: pd.DataFrame, cfg: Config, seed=0):
     base, clips, fit = analyse(df, cfg)
     rng = np.random.default_rng(seed)
     socs = []
+    # Physics runs once. Mass and drag errors cancel through the power
+    # calibration, so the Monte Carlo varies only what does not cancel:
+    # harvest efficiency, battery window, start charge and post-SC recharge.
     for _ in range(cfg.detect.mc_samples):
-        car = replace(cfg.car,
-                      mass_kg=cfg.car.mass_kg * rng.normal(1, 0.03),
-                      regen_eff=float(np.clip(rng.normal(cfg.car.regen_eff, 0.05), 0.6, 0.98)),
-                      soc_cap_j=cfg.car.soc_cap_j * rng.uniform(0.8, 1.2),
-                      part_throttle_harvest_w=cfg.car.part_throttle_harvest_w * rng.uniform(0.5, 1.5))
-        c2 = replace(cfg, car=car)
-        fr, cl, _ = analyse(df, c2)
-        socs.append(soc_track(fr, cl, car, start_frac=rng.uniform(0.7, 1.0),
+        car = replace(cfg.car, soc_cap_j=cfg.car.soc_cap_j * rng.uniform(0.8, 1.2))
+        fr = base.copy()
+        fr["harvest_j"] = fr["harvest_j"] * rng.normal(1.0, 0.05)
+        fr["deploy_j"] = fr["deploy_j"] * rng.normal(1.0, 0.03)
+        socs.append(soc_track(fr, clips, car, start_frac=rng.uniform(0.7, 1.0),
                               recharge_frac=rng.uniform(0.7, 1.0)) / car.soc_cap_j * 100)
     socs = np.array(socs)
     base["soc_p10"], base["soc_p50"], base["soc_p90"] = np.percentile(socs, [10, 50, 90], axis=0)

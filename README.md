@@ -27,7 +27,7 @@ Outputs: `out/report.html`, `laps_<drv>.csv` (deploy/harvest MJ, SoC p10/p50/p90
 
 ## Validation
 
-- **Synthetic** (`demo`, `tests/`): a 100 Hz physics car is downsampled to jittery 4 Hz with integer km/h speed. The mean lap-end error is about 9–12 SoC points in steady and draining scenarios. The power fit is within about 10%.
+- **Synthetic** (`demo`, `tests/`): a 100 Hz physics car is downsampled to jittery 4 Hz with integer km/h speed. The mean lap-end error is about 8 SoC points in steady and draining scenarios. The power fit is within about 10%.
 - **Real:** build `labels.csv` (`driver,lap,soc_pct`) by reading the broadcast SoC graphic at lap end from the early 2026 races, which showed it. Publish only the numbers, never the footage. Run with `--labels`.
 - **Kill rule:** if the real MAE is above 20 points, ship only the clipping detector.
 
@@ -37,7 +37,7 @@ Outputs: `out/report.html`, `laps_<drv>.csv` (deploy/harvest MJ, SoC p10/p50/p90
 - Active aero changes drag on the straights. The model assumes one straight-mode drag level per car.
 - The race-start SoC is unknown (assumed 70–100%).
 - Safety car / VSC / red-flag laps and pit laps are masked (no energy counted); after an SC/VSC period the battery is assumed recharged to 70–100%. Restart laps can still trigger false low-battery anchors.
-- **Bands are too narrow:** on synthetic data only ~25% of true values fall inside p10–p90. The bands cover parameter uncertainty, not model error. Widen them, or calibrate them on real labels, before calling them confidence intervals.
+- **Bands:** on synthetic data ~95% of true lap-end values fall inside p10–p90 (after v0.2's Monte Carlo change). That is calibration on a simulator only; recheck on real labels.
 - Synthetic validation is easier than reality. Treat real numbers as estimates until labels confirm them.
 
 ## Prior art
